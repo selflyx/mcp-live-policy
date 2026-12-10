@@ -72,6 +72,12 @@ describe('CLI stdio argument parsing', () => {
     );
   });
 
+  it('should not warn about the stdio command being ignored', async () => {
+    const result = await runCLI(['--upstream-stdio', '--', 'node', '--version']);
+
+    expect(result.stderr).not.toContain('Positional arguments are only applicable');
+  });
+
   it('should error when --upstream-stdio is used without command', async () => {
     const result = await runCLI(['--upstream-stdio']);
 

@@ -20,6 +20,7 @@ Fixed
 - Client cancellation did not reach the server.
 - The process stayed alive after the client closed the pipe.
 - Node crashed on Windows when startup or `--list-tools` failed with an HTTP server.
+- A stdio start printed a false warning that the server command would be ignored.
 
 Changed
 - Package and server name are `mcp-live-policy`.

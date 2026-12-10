@@ -110,7 +110,7 @@ export function parseCLIArgs(): CLIArgs {
     process.exit(1);
   }
 
-  if (positionals.length > 0) {
+  if (positionals.length > 0 && !upstreamStdio) {
     console.error(
       'Warning: Positional arguments are only applicable with --upstream-stdio and will be ignored'
     );
