@@ -55,6 +55,8 @@ export function createProxyConfig(args: CLIArgs): ProxyConfig {
       upstreamUrl: args.upstream,
       allowPatterns,
       denyPatterns,
+      policyPath: args.policy,
+      auditPath: args.audit,
       headers,
       timeouts,
     };
@@ -70,6 +72,8 @@ export function createProxyConfig(args: CLIArgs): ProxyConfig {
       upstreamArgs,
       allowPatterns,
       denyPatterns,
+      policyPath: args.policy,
+      auditPath: args.audit,
       env,
       timeouts,
     };

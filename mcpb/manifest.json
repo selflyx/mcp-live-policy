@@ -1,0 +1,65 @@
+{
+  "manifest_version": "0.3",
+  "name": "mcp-live-policy",
+  "display_name": "MCP Live Policy",
+  "version": "0.1.0",
+  "description": "Permission proxy for MCP: a policy file that applies on the next tool call, with audit log",
+  "long_description": "Puts a live permission file in front of an HTTP MCP server. Edit the file and the next tool call is judged by it. Tools are matched by name. Keep the policy file where the agent cannot write. Based on tool-filter-mcp by Respawn LLC (MIT).",
+  "author": { "name": "Selflyx", "url": "https://selflyx.com" },
+  "repository": { "type": "git", "url": "https://github.com/selflyx/mcp-live-policy" },
+  "homepage": "https://github.com/selflyx/mcp-live-policy",
+  "support": "https://github.com/selflyx/mcp-live-policy/issues",
+  "license": "MIT",
+  "keywords": ["mcp", "proxy", "permissions", "policy", "audit"],
+  "server": {
+    "type": "node",
+    "entry_point": "dist/index.js",
+    "mcp_config": {
+      "command": "node",
+      "args": [
+        "${__dirname}/dist/index.js",
+        "--upstream",
+        "${user_config.upstream_url}",
+        "--policy",
+        "${user_config.policy_file}",
+        "--audit",
+        "${user_config.audit_file}",
+        "--header",
+        "Authorization: ${user_config.authorization}"
+      ]
+    }
+  },
+  "tools_generated": true,
+  "user_config": {
+    "upstream_url": {
+      "type": "string",
+      "title": "MCP server URL",
+      "description": "Streamable HTTP or SSE address of the server to guard",
+      "required": true
+    },
+    "policy_file": {
+      "type": "file",
+      "title": "Policy file",
+      "description": "JSON with allow and deny lists. Keep it where the agent cannot write",
+      "required": true
+    },
+    "audit_file": {
+      "type": "string",
+      "title": "Audit log path",
+      "description": "Full path of the file that gets one line per decision",
+      "required": true
+    },
+    "authorization": {
+      "type": "string",
+      "title": "Authorization header",
+      "description": "For example: Bearer abc123. Leave empty if the server needs none",
+      "sensitive": true,
+      "required": false,
+      "default": ""
+    }
+  },
+  "compatibility": {
+    "platforms": ["win32", "linux"],
+    "runtimes": { "node": ">=22.12.0" }
+  }
+}

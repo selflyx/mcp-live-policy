@@ -8,7 +8,8 @@ export interface UpstreamTimeouts {
 export interface MCPClient {
   connect(): Promise<void>;
   listTools(): Promise<{ tools: FilteredTool[] }>;
-  callTool(name: string, args: Record<string, unknown>): Promise<unknown>;
+  callTool(name: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<unknown>;
+  onToolListChanged?(listener: () => void): void;
   disconnect(): void;
   isConnected(): boolean;
 }
@@ -45,33 +46,33 @@ export class UpstreamConnection {
   }
 
   async fetchTools(): Promise<FilteredTool[]> {
-    if (!this.connected) {
-      throw new Error('Not connected');
-    }
-
-    if (this.toolCache !== null) {
-      return this.toolCache;
-    }
-
-    try {
-      const response = await this.withTimeout(
-        this.client.listTools(),
-        this.timeouts.toolList,
-        'Tool list fetch timeout'
-      );
-      this.toolCache = response.tools;
-      return this.toolCache;
-    } catch (error) {
-      throw error;
-    }
+    return this.toolCache ?? this.refreshTools();
   }
 
-  async callTool(name: string, args: Record<string, unknown>): Promise<unknown> {
+  async refreshTools(): Promise<FilteredTool[]> {
     if (!this.connected) {
       throw new Error('Not connected');
     }
 
-    return await this.client.callTool(name, args);
+    const response = await this.withTimeout(
+      this.client.listTools(),
+      this.timeouts.toolList,
+      'Tool list fetch timeout'
+    );
+    this.toolCache = response.tools;
+    return this.toolCache;
+  }
+
+  async callTool(
+    name: string,
+    args: Record<string, unknown>,
+    signal?: AbortSignal
+  ): Promise<unknown> {
+    if (!this.connected) {
+      throw new Error('Not connected');
+    }
+
+    return await this.client.callTool(name, args, signal);
   }
 
   disconnect(): void {

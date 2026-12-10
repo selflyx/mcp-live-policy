@@ -16,24 +16,29 @@ export class MCPServer {
   }
 
   async handleListTools(): Promise<{ tools: Tool[] }> {
-    const tools = this.proxy.getCachedTools();
+    try {
+      await this.proxy.refresh();
+    } catch (error) {
+      console.error(`Could not refresh tools, serving the last list: ${(error as Error).message}`);
+    }
+
     return {
-      tools: tools.map((t): Tool => ({
-        name: t.name,
-        description: t.description,
-        inputSchema: {
-          type: 'object',
-          ...t.inputSchema,
-        },
-      })),
+      tools: this.proxy
+        .getCachedTools()
+        .map((t) => ({ ...t, inputSchema: { type: 'object', ...t.inputSchema } }) as Tool),
     };
   }
 
   async handleCallTool(
     name: string,
-    args: Record<string, unknown>
+    args: Record<string, unknown>,
+    signal?: AbortSignal
   ): Promise<{ content?: unknown[]; isError?: boolean }> {
-    if (!this.proxy.isToolAllowed(name)) {
+    const allowed = this.proxy.isToolAllowed(name);
+    // Written before forwarding: if the audit log cannot be written, the call does not run.
+    this.proxy.record({ event: 'call', tool: name, decision: allowed ? 'allow' : 'deny' });
+
+    if (!allowed) {
       throw {
         code: -32601,
         message: `Tool not found: ${name}`,
@@ -41,7 +46,7 @@ export class MCPServer {
     }
 
     const connection = this.proxy.getUpstreamConnection();
-    const result = await connection.callTool(name, args || {});
+    const result = await connection.callTool(name, args || {}, signal);
     return result as { content?: unknown[]; isError?: boolean };
   }
 
@@ -57,37 +62,20 @@ export class MCPServer {
 export async function createMCPServer(proxy: ProxyOrchestrator): Promise<Server> {
   const server = new Server(implementationInfo, {
     capabilities: {
-      tools: {},
+      tools: { listChanged: true },
     },
   });
+  const handlers = new MCPServer(proxy);
 
-  server.setRequestHandler(ListToolsRequestSchema, async () => {
-    const tools = proxy.getCachedTools();
-    return {
-      tools: tools.map((t): Tool => ({
-        name: t.name,
-        description: t.description,
-        inputSchema: {
-          type: 'object',
-          ...t.inputSchema,
-        },
-      })),
-    };
+  server.setRequestHandler(ListToolsRequestSchema, () => handlers.handleListTools());
+
+  server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
+    const { name, arguments: args } = request.params;
+    return handlers.handleCallTool(name, args || {}, extra.signal);
   });
 
-  server.setRequestHandler(CallToolRequestSchema, async (request) => {
-    const { name, arguments: args } = request.params;
-
-    if (!proxy.isToolAllowed(name)) {
-      throw {
-        code: -32601,
-        message: `Tool not found: ${name}`,
-      };
-    }
-
-    const connection = proxy.getUpstreamConnection();
-    const result = await connection.callTool(name, args || {});
-    return result as { content?: unknown[]; isError?: boolean };
+  proxy.onToolsChanged(() => {
+    server.sendToolListChanged().catch(() => undefined);
   });
 
   const transport = new StdioServerTransport();

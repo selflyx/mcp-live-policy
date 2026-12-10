@@ -6,6 +6,6 @@ const packageJson = JSON.parse(
 ) as { version: string };
 
 export const implementationInfo: Implementation = {
-  name: 'tool-filter-mcp',
+  name: 'mcp-live-policy',
   version: packageJson.version,
 };

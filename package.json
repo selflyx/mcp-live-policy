@@ -1,19 +1,19 @@
 {
-  "name": "@respawn-app/tool-filter-mcp",
-  "version": "0.5.0",
-  "description": "MCP proxy server that filters tools from upstream MCP servers via regex-based deny list",
-  "mcpName": "io.github.respawn-llc/tool-filter-mcp",
+  "name": "mcp-live-policy",
+  "version": "0.1.0",
+  "description": "Permission proxy for MCP servers: a policy file that applies on the next tool call, plus an audit log",
+  "mcpName": "io.github.selflyx/mcp-live-policy",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/respawn-llc/tool-filter-mcp.git"
+    "url": "git+https://github.com/selflyx/mcp-live-policy.git"
   },
-  "homepage": "https://github.com/respawn-llc/tool-filter-mcp#readme",
+  "homepage": "https://github.com/selflyx/mcp-live-policy#readme",
   "bugs": {
-    "url": "https://github.com/respawn-llc/tool-filter-mcp/issues"
+    "url": "https://github.com/selflyx/mcp-live-policy/issues"
   },
   "type": "module",
   "bin": {
-    "tool-filter-mcp": "dist/index.js"
+    "mcp-live-policy": "dist/index.js"
   },
   "scripts": {
     "build": "tsc --build",
@@ -21,19 +21,26 @@
     "lint": "biome lint src tests",
     "format": "prettier --write \"src/**/*.ts\" \"tests/**/*.ts\"",
     "format:check": "prettier --check \"src/**/*.ts\" \"tests/**/*.ts\"",
-    "prepublishOnly": "npm run build"
+    "prepublishOnly": "npm run build",
+    "demo": "tsc --build && node examples/demo.mjs"
   },
   "keywords": [
     "mcp",
+    "model-context-protocol",
     "proxy",
-    "tool-filter",
-    "model-context-protocol"
+    "permissions",
+    "policy",
+    "audit",
+    "tool-filter"
   ],
-  "author": "",
+  "author": "Selflyx",
   "license": "MIT",
   "files": [
     "dist/",
-    "README.md"
+    "README.md",
+    "LICENSE.txt",
+    "NOTICE",
+    "CHANGELOG.md"
   ],
   "publishConfig": {
     "access": "public"
@@ -55,5 +62,8 @@
     "prettier": "3.9.10",
     "typescript": "7.0.2",
     "vitest": "5.0.5"
-  }
+  },
+  "contributors": [
+    "Respawn LLC (tool-filter-mcp, the project this is based on)"
+  ]
 }

@@ -9,6 +9,19 @@ import { createUpstreamClient, createStdioUpstreamClient, type WrappedClient } f
 import { parseCLIArgs, type CLIArgs } from './cli-args.js';
 import { createProxyConfig } from './config.js';
 import { applyFilters } from './filter.js';
+import { PolicyFile } from './policy.js';
+
+// process.exit() while fetch sockets are still closing aborts Node on Windows, so the
+// event loop is left to drain, with a forced exit only if something hangs.
+function exitSoon(code: number): void {
+  process.exitCode = code;
+  setTimeout(() => process.exit(code), 3000).unref();
+}
+
+function fail(error: unknown): void {
+  console.error(`Error: ${formatStartupError(error)}`);
+  exitSoon(1);
+}
 
 async function listToolsMode(args: CLIArgs): Promise<void> {
   let upstreamClient: WrappedClient | null = null;
@@ -34,12 +47,10 @@ async function listToolsMode(args: CLIArgs): Promise<void> {
     console.error('Fetching tools from upstream...');
 
     const result = await upstreamClient.listTools();
-    const tools = applyFilters(result.tools, {
-      allowPatterns: config.allowPatterns,
-      denyPatterns: config.denyPatterns,
-    }).allowed;
+    const patterns = config.policyPath ? new PolicyFile(config.policyPath).current() : config;
+    const tools = applyFilters(result.tools, patterns).allowed;
 
-    const filterCount = config.allowPatterns.length + config.denyPatterns.length;
+    const filterCount = patterns.allowPatterns.length + patterns.denyPatterns.length;
     if (filterCount > 0) {
       console.error(`Applied ${filterCount} filter pattern(s)`);
     }
@@ -49,9 +60,7 @@ async function listToolsMode(args: CLIArgs): Promise<void> {
     // biome-ignore lint/suspicious/noConsole: list mode writes formatted output to stdout
     console.log(formatted);
   } catch (error) {
-    const errorMessage = formatStartupError(error);
-    console.error(`Error: ${errorMessage}`);
-    process.exit(1);
+    fail(error);
   } finally {
     if (upstreamClient) {
       upstreamClient.disconnect();
@@ -115,6 +124,13 @@ async function main(): Promise<void> {
     console.error('MCP proxy server running on stdio');
     console.error('Press Ctrl+C to stop');
 
+    // The SDK's stdio transport does not notice a closed pipe, which left orphaned processes.
+    process.stdin.once('end', () => {
+      proxy.shutdown();
+      void server.close();
+      exitSoon(0);
+    });
+
     process.on('SIGINT', () => {
       console.error('\nShutting down...');
       proxy.shutdown();
@@ -129,9 +145,7 @@ async function main(): Promise<void> {
       process.exit(0);
     });
   } catch (error) {
-    const errorMessage = formatStartupError(error);
-    console.error(`Error: ${errorMessage}`);
-    process.exit(1);
+    fail(error);
   }
 }
 

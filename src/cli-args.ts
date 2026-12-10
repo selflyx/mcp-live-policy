@@ -6,6 +6,8 @@ export interface CLIArgs {
   upstreamStdio?: boolean;
   allow?: string;
   deny?: string;
+  policy?: string;
+  audit?: string;
   header?: string[];
   env?: string[];
   positionals: string[];
@@ -30,6 +32,12 @@ export function parseCLIArgs(): CLIArgs {
       deny: {
         type: 'string',
         short: 'd',
+      },
+      policy: {
+        type: 'string',
+      },
+      audit: {
+        type: 'string',
       },
       header: {
         type: 'string',
@@ -57,6 +65,8 @@ export function parseCLIArgs(): CLIArgs {
   const upstreamStdio = values['upstream-stdio'];
   const allow = values.allow;
   const deny = values.deny;
+  const policy = values.policy;
+  const audit = values.audit;
   const header = values.header;
   const env = values.env;
   const listTools = values['list-tools'];
@@ -65,10 +75,10 @@ export function parseCLIArgs(): CLIArgs {
   if (!upstream && !upstreamStdio) {
     console.error('Error: Either --upstream or --upstream-stdio is required');
     console.error(
-      'Usage (HTTP): tool-filter-mcp --upstream <url> [--allow <patterns>] [--deny <patterns>] [--header <name:value>]'
+      'Usage (HTTP): mcp-live-policy --upstream <url> [--policy <file> | --allow <patterns> --deny <patterns>] [--audit <file>] [--header <name:value>]'
     );
     console.error(
-      'Usage (stdio): tool-filter-mcp --upstream-stdio [--allow <patterns>] [--deny <patterns>] [--env <KEY=value>] -- <command> [args...]'
+      'Usage (stdio): mcp-live-policy --upstream-stdio [--policy <file> | --allow <patterns> --deny <patterns>] [--audit <file>] [--env <KEY=value>] -- <command> [args...]'
     );
     process.exit(1);
   }
@@ -90,6 +100,11 @@ export function parseCLIArgs(): CLIArgs {
     }
   }
 
+  if (policy && (allow || deny)) {
+    console.error('Error: --policy cannot be combined with --allow or --deny');
+    process.exit(1);
+  }
+
   if (format && !['table', 'json', 'names'].includes(format)) {
     console.error(`Error: Invalid format "${format}". Must be one of: table, json, names`);
     process.exit(1);
@@ -104,10 +119,10 @@ export function parseCLIArgs(): CLIArgs {
   if (upstreamStdio && positionals.length === 0) {
     console.error('Error: --upstream-stdio requires a command and arguments after --');
     console.error(
-      'Usage: tool-filter-mcp --upstream-stdio [--allow <patterns>] [--deny <patterns>] [--env <KEY=value>] -- <command> [args...]'
+      'Usage: mcp-live-policy --upstream-stdio [--allow <patterns>] [--deny <patterns>] [--env <KEY=value>] -- <command> [args...]'
     );
     console.error(
-      'Example: tool-filter-mcp --upstream-stdio --env API_KEY=secret -- uvx --from git+https://... zen-mcp-server'
+      'Example: mcp-live-policy --upstream-stdio --env API_KEY=secret -- uvx --from git+https://... zen-mcp-server'
     );
     process.exit(1);
   }
@@ -125,6 +140,8 @@ export function parseCLIArgs(): CLIArgs {
     upstreamStdio,
     allow,
     deny,
+    policy,
+    audit,
     header,
     env,
     listTools,

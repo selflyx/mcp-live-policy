@@ -1,342 +1,196 @@
-[![npm version](https://badge.fury.io/js/@respawn-app%2Ftool-filter-mcp.svg)](https://www.npmjs.com/package/@respawn-app/tool-filter-mcp)
+# mcp-live-policy
 
-MCP proxy server that filters tools from upstream MCP servers via regex-based allow and deny lists.
+Change which MCP tools your agent may call while it is running, by editing one JSON file.
 
-#### Maintained: ✅ Yes (Winter 2027)
+It is a proxy between an MCP client and an MCP server. The next tool call is judged by the new file, with no restart.
 
-## Why use this?
+![Recording of npm run demo](docs/demo.gif)
 
-For effective context engineering, we want to minimize useless tokens. Most major agents right now (e.g. Claude Code)
-do NOT [remove tool descriptions](https://github.com/anthropics/claude-code/issues/6759) from the context.
-Even though the tool is completely denied and unused, the model will still get its entire description and **still**
-try to call the tool (and get error messages). For big MCPs, such as github, supabase, jetbrains IDE, atlassian, this 
-is catastrophic to the context and leads to context pollution by 40-60k of **useless** tokens. 
-You wanted your agent to be able to see jira ticket descriptions?
-Please also have these 44 useless tools to edit assignees on confluence pages.
-
-This MCP completely solves the issue without introducing any overhead. Contributions welcome!
-
-## Installation
-
-```bash
-# For HTTP/SSE MCP servers
-npx @respawn-app/tool-filter-mcp --upstream <url> --deny <patterns>
-
-# For stdio MCP servers
-npx @respawn-app/tool-filter-mcp --upstream-stdio --deny <patterns> -- <command> [args...]
+```
+MCP client  <-- stdio -->  mcp-live-policy  <-- stdio / HTTP -->  your MCP server
+                              |        |
+                        policy.json  audit.jsonl
 ```
 
-## Usage
+Based on [tool-filter-mcp](https://github.com/respawn-llc/tool-filter-mcp) by Respawn LLC (MIT). The filtering core and most of the test suite are theirs. See [What we changed](#what-we-changed).
 
-### Basic Example (HTTP/SSE)
+## What the demo shows
 
-Filter tools matching `.*_file$` pattern from an HTTP MCP server:
+| Step | What happens | Result |
+|---|---|---|
+| 1 | Editor policy. The agent asks for `delete_ticket` by name | Refused. It sees `list_tickets` and `update_ticket` |
+| 2 | The server renames an argument mid-session | The agent is told, reads the new schema, the update works |
+| 3 | The policy file changes to viewer, no restart | The next update is refused. Reading still works |
+| 4 | The policy file is saved broken | Every call is refused |
+| 5 | Audit log | Each decision is listed, with no tool arguments |
 
-```bash
-npx @respawn-app/tool-filter-mcp \
-  --upstream http://localhost:3000/sse \
-  --deny ".*_file$"
-```
+## Run it in 2 minutes
 
-### Basic Example (stdio)
-
-Filter tools from a local stdio MCP server:
-
-```bash
-npx @respawn-app/tool-filter-mcp \
-  --upstream-stdio \
-  --deny "dangerous_.*" \
-  -- npx my-mcp-server
-```
-
-### With Environment Variables (stdio)
-
-Pass environment variables to the upstream stdio server:
+Needs Node.js 22.12+, 24 or 26+, on Windows or Linux.
 
 ```bash
-npx @respawn-app/tool-filter-mcp \
-  --upstream-stdio \
-  --env "API_KEY=secret123" \
-  --env "DEBUG=true" \
-  --deny "admin_.*" \
-  -- npx my-mcp-server
+git clone https://github.com/selflyx/mcp-live-policy
+cd mcp-live-policy
+npm ci
+npm run demo
 ```
 
-### Multiple Patterns
+Every step is asserted, so the demo fails loudly if any of it stops being true. It uses a small ticket server with made-up data. The talk track is in [DEMO.md](DEMO.md). `npm test` runs the whole suite.
 
-Use comma-separated patterns:
+## Keep the policy file where the agent cannot write
 
-```bash
-npx @respawn-app/tool-filter-mcp \
-  --upstream http://localhost:3000/sse \
-  --deny "get_file_text,create_new_file,replace_text"
-```
+If the agent has a file or shell tool that reaches the policy file or the audit log, it can change its own permissions. Put both outside every folder the agent can write to.
 
-### Allow specific tools
+## Limits
 
-Use `--allow` (`-a`) with comma-separated regex patterns to expose only matching tools. When both filters are set, deny takes precedence. These rules also apply to `--list-tools`.
+- Tools. Resources, prompts, sampling, elicitation and tasks are not forwarded.
+- The policy matches tool names, not arguments.
+- No per-user identity: one policy per proxy process.
+- Each call has a 60 second timeout (the MCP SDK default). Progress notifications are not forwarded.
+- A call that is already running is not stopped by a policy change.
+- Speaks MCP protocol revisions up to 2025-11-25.
+- Clients connect to the proxy over stdio.
 
-```bash
-npx @respawn-app/tool-filter-mcp \
-  --upstream http://localhost:3000/sse \
-  --allow "^read_file$,^search_code$" \
-  --list-tools --format=names
+## Put it in front of your server
 
-npx @respawn-app/tool-filter-mcp \
-  --upstream-stdio \
-  --allow "^read_.*,^search_.*" \
-  --deny "^read_secret$" \
-  -- npx my-mcp-server
-```
+The examples below run your clone. Once installed from npm, `npx -y mcp-live-policy` takes the same options.
 
-Matching is case-sensitive and can match part of a name. Use `^` and `$` to match a whole name. Blank comma-separated entries are ignored. An omitted or blank allow list leaves tools unrestricted by allow. A nonempty allow list that matches no tools exposes no tools. Invalid regex patterns and patterns rejected by the regex-safety check cause an error in proxy and list modes. Use `\,` to include a comma inside one pattern. For example, `--allow '^[a-z]{1\,3}$'` matches names of one to three lowercase letters.
-
-### With Authentication Headers
-
-Add custom headers for authentication:
-
-```bash
-npx @respawn-app/tool-filter-mcp \
-  --upstream http://localhost:3000/sse \
-  --header "Authorization: Bearer your-token-here" \
-  --header "X-API-Key: your-api-key"
-```
-
-Headers support environment variable expansion (if not yet expanded by your app):
-
-```bash
-npx @respawn-app/tool-filter-mcp \
-  --upstream http://localhost:3000/sse \
-  --header "Authorization: Bearer $AUTH_TOKEN"
-```
-
-### List Available Tools
-
-Discover what tools are available before setting up filters:
-
-```bash
-# Default table format
-npx @respawn-app/tool-filter-mcp \
-  --upstream http://localhost:3000/sse \
-  --list-tools
-
-# Get comma-separated names for copy-paste
-npx @respawn-app/tool-filter-mcp \
-  --upstream http://localhost:3000/sse \
-  --list-tools --format=names
-
-# Get full JSON with schemas
-npx @respawn-app/tool-filter-mcp \
-  --upstream http://localhost:3000/sse \
-  --list-tools --format=json
-
-# Preview filtered results
-npx @respawn-app/tool-filter-mcp \
-  --upstream http://localhost:3000/sse \
-  --deny ".*_file$" \
-  --list-tools --format=names
-```
-
-### With Claude Code
-
-#### HTTP/SSE Upstream Server
-
-Add to your `.mcp.json`:
+Write a policy file:
 
 ```json
 {
-  "mcpServers": {
-    "filtered-http-server": {
-      "command": "npx",
-      "args": [
-        "@respawn-app/tool-filter-mcp",
-        "--upstream",
-        "http://localhost:3000/sse",
-        "--deny",
-        "dangerous_tool_1,dangerous_tool_2"
-      ],
-      "type": "stdio"
-    }
-  }
+  "allow": ["^list_", "^get_", "^search_"],
+  "deny": ["^get_secret$"]
 }
 ```
 
-With authentication headers (supports environment variable expansion):
+Point your MCP client at the proxy. Use absolute paths, because clients start servers from their own folder. On Windows, write paths in JSON with forward slashes.
+
+stdio server, everything after `--` is the command for your server:
 
 ```json
 {
   "mcpServers": {
-    "filtered-http-server": {
-      "command": "npx",
+    "tickets": {
+      "command": "node",
       "args": [
-        "@respawn-app/tool-filter-mcp",
-        "--upstream",
-        "http://localhost:3000/sse",
-        "--header",
-        "Authorization: Bearer ${API_TOKEN}",
-        "--header",
-        "X-Custom-Header: $CUSTOM_VALUE",
-        "--deny",
-        "sensitive_.*"
-      ],
-      "type": "stdio"
-    }
-  }
-}
-```
-
-#### Stdio Upstream Server
-
-```json
-{
-  "mcpServers": {
-    "filtered-zen": {
-      "command": "npx",
-      "args": [
-        "@respawn-app/tool-filter-mcp",
+        "/path/to/mcp-live-policy/dist/index.js",
         "--upstream-stdio",
-        "--deny",
-        "dangerous_.*,sensitive_.*",
+        "--policy", "/path/to/policy.json",
+        "--audit", "/path/to/audit.jsonl",
         "--",
-        "npx",
-        "my-mcp-server"
-      ],
-      "type": "stdio"
+        "node", "/path/to/your-server.js"
+      ]
     }
   }
 }
 ```
 
-With multiple arguments to the upstream server:
+HTTP server (Streamable HTTP or SSE):
 
 ```json
 {
   "mcpServers": {
-    "filtered-stdio-server": {
-      "command": "npx",
+    "remote": {
+      "command": "node",
       "args": [
-        "@respawn-app/tool-filter-mcp",
-        "--upstream-stdio",
-        "--deny",
-        "admin_.*",
-        "--",
-        "node",
-        "my-mcp-server.js",
-        "--config=config.json",
-        "--verbose"
-      ],
-      "type": "stdio"
+        "/path/to/mcp-live-policy/dist/index.js",
+        "--upstream", "https://example.com/mcp",
+        "--header", "Authorization: Bearer ${API_TOKEN}",
+        "--policy", "/path/to/policy.json"
+      ]
     }
   }
 }
 ```
 
-With arguments that start with dashes (like uvx):
+For an MCP bundle that guards an HTTP server: `npm run build`, then `node mcpb/build.mjs mcp-live-policy.mcpb`.
+
+To see the tool names before writing a policy:
+
+```bash
+node dist/index.js --upstream-stdio --list-tools -- node /path/to/your-server.js
+```
+
+## Policy rules
+
+| Rule | Behaviour |
+|---|---|
+| `allow` missing | Every tool is allowed, except what `deny` matches |
+| `allow: []` | Nothing is allowed |
+| A name matches both lists | Denied |
+| Patterns | JavaScript regular expressions, case-sensitive. They match part of a name, so use `^` and `$` |
+| File changed | Applies to the next call. The client also gets `tools/list_changed` within about a second |
+| File missing, unreadable or invalid while running | Everything is denied until it is fixed |
+| File invalid at startup, or an unknown key such as `denny` | The proxy does not start |
+
+A call to a tool outside the policy gets the error `Tool not found`.
+
+## Audit log
+
+`--audit <file>` adds one JSON line per event:
 
 ```json
-{
-  "mcpServers": {
-    "filtered-uvx-server": {
-      "command": "npx",
-      "args": [
-        "@respawn-app/tool-filter-mcp",
-        "--upstream-stdio",
-        "--deny",
-        "test_.*",
-        "--",
-        "uvx",
-        "--from",
-        "git+https://github.com/BeehiveInnovations/zen-mcp-server.git",
-        "zen-mcp-server"
-      ],
-      "type": "stdio"
-    }
-  }
-}
+{"ts":"2026-12-11T10:00:00.000Z","event":"call","tool":"update_ticket","decision":"deny"}
 ```
 
-With environment variables for the upstream stdio server:
+Events are `start`, `call` and `policy_changed`. Tool arguments and results are never written. A `call` line is written before the call is forwarded: if it cannot be written, the call does not run. The log records the decision, not whether the tool succeeded.
 
-```json
-{
-  "mcpServers": {
-    "filtered-server-with-env": {
-      "command": "npx",
-      "args": [
-        "@respawn-app/tool-filter-mcp",
-        "--upstream-stdio",
-        "--env",
-        "API_KEY=${MY_API_KEY}",
-        "--env",
-        "DEBUG=true",
-        "--deny",
-        "admin_.*",
-        "--",
-        "npx",
-        "my-mcp-server"
-      ],
-      "type": "stdio"
-    }
-  }
-}
+## Options
+
+| Option | Meaning |
+|---|---|
+| `--upstream <url>` | Guard an HTTP or SSE server |
+| `--upstream-stdio -- <command>` | Start and guard a stdio server |
+| `--policy <file>` | Policy file, re-read on every call |
+| `--allow <patterns>`, `-a` / `--deny <patterns>`, `-d` | Fixed comma-separated patterns, instead of `--policy`. Use `\,` for a comma inside a pattern |
+| `--audit <file>` | Audit log |
+| `--header "Name: value"` | With `--upstream`. Repeatable, expands `$VAR` |
+| `--env KEY=value` | With `--upstream-stdio`. Repeatable |
+| `--list-tools`, `--format table\|json\|names` | Print the tools the policy leaves, then exit |
+
+## What we changed
+
+Taken from tool-filter-mcp 0.5.0, commit `318d2f8`. Added: the policy file, the audit log, the demo. Fixed:
+
+| In the original | Here |
+|---|---|
+| `tools/list` stopped after page one | All pages |
+| `title`, `annotations`, `outputSchema` and other fields were dropped | Tool definitions pass through |
+| The tool list was read once at startup, and `tools/list_changed` was ignored | Re-read on each list request, and the notice is forwarded |
+| After the server changed an output schema, the proxy rejected its results until restarted | Results are forwarded without re-checking them |
+| Cancelling a call did not cancel it on the server | Cancellation is forwarded |
+| The process stayed alive after the client closed the pipe | It exits |
+| On Windows, a startup error with an HTTP server crashed Node with a libuv assertion | Exits with code 1 |
+
+### Check the claims
+
+The seven rows above are seven tests in `tests/e2e/proxy-fidelity.test.ts`. Run them against the original and they fail, except that the last one passes on Linux (seen on Node 24). From the folder that holds your `mcp-live-policy` clone:
+
+```bash
+git clone https://github.com/respawn-llc/tool-filter-mcp original
+cd original
+git checkout 318d2f8
+mkdir tests/e2e
+cp ../mcp-live-policy/tests/e2e/helpers.ts tests/e2e/
+cp ../mcp-live-policy/tests/e2e/proxy-fidelity.test.ts tests/e2e/
+cp ../mcp-live-policy/tests/fixtures/changing-mcp-server.mjs tests/fixtures/
+npm ci
+npm run build
+npx vitest --run tests/e2e
 ```
 
-## CLI Options
+## Checked against the reference servers
 
-### Tool list
+```bash
+npm run build
+node examples/reference-servers.mjs
+```
 
-Print the list of available tools without starting a proxy server
+This installs `server-filesystem` 2.4.2 and `server-everything` 2.4.1 from npm into a temporary folder and runs the proxy in front of them, over stdio and Streamable HTTP. It asserts that tool definitions arrive unchanged, that a refused write never reaches the disk, that a policy edit applies in the same session, that a broken policy denies every tool, and prints the audit log.
 
-- `--list-tools`: List available tools from upstream and exit
-- `--format <type>`: Output format for `--list-tools` (default: `table`)
-    - `table`: Human-readable table with descriptions (truncated to 100 chars)
-    - `json`: Full JSON output with complete schemas
-    - `names`: Comma-separated tool names for easy copy-paste
+## Licence
 
-### Connection Mode (mutually exclusive)
+MIT. Original work Copyright (c) 2026 Respawn LLC, kept in [LICENSE.txt](LICENSE.txt). Changes Copyright (c) 2026 Selflyx, same licence. See [NOTICE](NOTICE).
 
-To start the proxy server, you must specify exactly one of:
-
-- `--upstream <url>`: Connect to upstream HTTP/SSE MCP server
-- `--upstream-stdio`: Spawn and connect to upstream stdio MCP server
-  - Requires command and arguments after `--` separator
-  - Example: `--upstream-stdio -- npx zen-mcp-server`
-
-### Common Options
-
-- `--allow <patterns>`, `-a <patterns>`: Comma-separated regex patterns for tools to allow
-- `--deny <patterns>`: Comma-separated regex patterns for tools to filter
-
-### HTTP/SSE Mode Options
-
-Only applicable with `--upstream`:
-
-- `--header <name:value>`: Custom HTTP header to pass to upstream server (can be repeated for multiple headers)
-  - Format: `--header "Header-Name: value"`
-  - Supports environment variable expansion: `$VAR` or `${VAR}`
-  - Example: `--header "Authorization: Bearer $TOKEN"`
-
-### Stdio Mode Options
-
-Only applicable with `--upstream-stdio`:
-
-- `--env <KEY=value>`: Environment variable to pass to the upstream stdio server (can be repeated for multiple variables)
-  - Format: `--env "KEY=value"`
-  - Example: `--env "API_KEY=secret" --env "DEBUG=true"`
-- After the `--` separator, provide the command and all its arguments
-  - Everything after `--` is passed to the upstream server
-  - Supports arguments starting with dashes (like `--from`, `--config`, etc.)
-  - Example: `--upstream-stdio -- uvx --from git+https://... package-name`
-
-## Requirements
-
-- Node.js 22.12+, 24.x, or 26+ (use the latest patch release for your major version)
-- Upstream MCP server with:
-  - SSE or Streamable HTTP transport (for `--upstream`), OR
-  - stdio transport (for `--upstream-stdio`)
-
-## License
-
-MIT
-
-Copyright (c) 2026 Respawn LLC
+Maintained by Selflyx Labs. We build and run production AI for technical teams.

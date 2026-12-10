@@ -3,6 +3,8 @@ export type UpstreamMode = 'http' | 'stdio';
 export interface BaseProxyConfig {
   allowPatterns: string[];
   denyPatterns: string[];
+  policyPath?: string;
+  auditPath?: string;
   timeouts: {
     connection: number;
     toolList: number;

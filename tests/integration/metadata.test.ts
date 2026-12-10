@@ -11,7 +11,7 @@ import { createUpstreamClient } from '../../src/client.js';
 const { version } = JSON.parse(
   readFileSync(new URL('../../package.json', import.meta.url), 'utf8')
 );
-const expectedInfo = { name: 'tool-filter-mcp', version };
+const expectedInfo = { name: 'mcp-live-policy', version };
 
 describe('MCP implementation metadata', () => {
   it('reports the package version to an HTTP upstream', async () => {

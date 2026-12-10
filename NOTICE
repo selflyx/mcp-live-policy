@@ -1,0 +1,11 @@
+mcp-live-policy
+Changes Copyright (c) 2026 Selflyx.
+
+This project is based on tool-filter-mcp
+  Copyright (c) 2026 Respawn LLC
+  https://github.com/respawn-llc/tool-filter-mcp
+  Version 0.5.0, commit 318d2f8caee6a026ff128d0368b30eb24c5d36e1
+  MIT License
+
+The original license text is kept unchanged in LICENSE.txt. Our changes are released under
+the same license. CHANGELOG.md lists what we changed.

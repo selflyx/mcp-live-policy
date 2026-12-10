@@ -1,0 +1,3 @@
+{
+  "allow": ["^list_tickets$"]
+}

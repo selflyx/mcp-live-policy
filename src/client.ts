@@ -9,15 +9,59 @@ import {
 } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import type { EventSourceInit } from 'eventsource';
-import type { Tool } from '@modelcontextprotocol/sdk/types.js';
+import { CallToolResultSchema, type Tool } from '@modelcontextprotocol/sdk/types.js';
 import { implementationInfo } from './package-info.js';
 
 export interface WrappedClient {
   connect(): Promise<void>;
   listTools(): Promise<{ tools: Tool[] }>;
-  callTool(name: string, args: Record<string, unknown>): Promise<unknown>;
+  callTool(name: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<unknown>;
+  onToolListChanged(listener: () => void): void;
   disconnect(): void;
   isConnected(): boolean;
+}
+
+// The SDK installs the handler only if the upstream declares tools.listChanged.
+function newClient(onToolListChanged: () => void): Client {
+  return new Client(implementationInfo, {
+    capabilities: {},
+    listChanged: { tools: { autoRefresh: false, onChanged: () => onToolListChanged() } },
+  });
+}
+
+async function listAllTools(client: Client): Promise<{ tools: Tool[] }> {
+  const tools: Tool[] = [];
+  const seen = new Set<string>();
+  let cursor: string | undefined;
+
+  do {
+    const page = await client.listTools(cursor === undefined ? undefined : { cursor });
+    tools.push(...page.tools);
+    cursor = page.nextCursor;
+    if (cursor !== undefined) {
+      if (seen.has(cursor)) {
+        throw new Error('Upstream repeated a tools/list cursor');
+      }
+      seen.add(cursor);
+    }
+  } while (cursor !== undefined);
+
+  return { tools };
+}
+
+// client.request, not client.callTool: callTool checks results against the output schema it
+// cached earlier, which rejects good results after the upstream changes that schema.
+async function forwardToolCall(
+  client: Client,
+  name: string,
+  args: Record<string, unknown>,
+  signal?: AbortSignal
+): Promise<unknown> {
+  return await client.request(
+    { method: 'tools/call', params: { name, arguments: args } },
+    CallToolResultSchema,
+    { signal }
+  );
 }
 
 function normalizeAllowHeader(header: string | null): string | null {
@@ -162,10 +206,8 @@ export async function createUpstreamClient(
   };
 
   const transportOrder = determineTransportOrder(upstreamTarget);
-  const createClient = (): Client =>
-    new Client(implementationInfo, {
-      capabilities: {},
-    });
+  let toolListChanged: () => void = () => {};
+  const createClient = (): Client => newClient(() => toolListChanged());
 
   let client: Client = createClient();
   let activeTransport: SSEClientTransport | StreamableHTTPClientTransport | null = null;
@@ -261,11 +303,17 @@ export async function createUpstreamClient(
       }
     },
     async listTools(): Promise<{ tools: Tool[] }> {
-      const result = await client.listTools();
-      return result as { tools: Tool[] };
+      return await listAllTools(client);
     },
-    async callTool(name: string, args: Record<string, unknown>): Promise<unknown> {
-      return await client.callTool({ name, arguments: args });
+    async callTool(
+      name: string,
+      args: Record<string, unknown>,
+      signal?: AbortSignal
+    ): Promise<unknown> {
+      return await forwardToolCall(client, name, args, signal);
+    },
+    onToolListChanged(listener: () => void): void {
+      toolListChanged = listener;
     },
     disconnect(): void {
       if (activeTransport instanceof StreamableHTTPClientTransport) {
@@ -287,9 +335,8 @@ export async function createStdioUpstreamClient(
   args: string[],
   env?: Record<string, string>
 ): Promise<WrappedClient> {
-  const client = new Client(implementationInfo, {
-    capabilities: {},
-  });
+  let toolListChanged: () => void = () => {};
+  const client = newClient(() => toolListChanged());
 
   let transport: StdioClientTransport | null = null;
   let connected = false;
@@ -307,12 +354,19 @@ export async function createStdioUpstreamClient(
     },
 
     async listTools(): Promise<{ tools: Tool[] }> {
-      const result = await client.listTools();
-      return result as { tools: Tool[] };
+      return await listAllTools(client);
     },
 
-    async callTool(name: string, args: Record<string, unknown>): Promise<unknown> {
-      return await client.callTool({ name, arguments: args });
+    async callTool(
+      name: string,
+      args: Record<string, unknown>,
+      signal?: AbortSignal
+    ): Promise<unknown> {
+      return await forwardToolCall(client, name, args, signal);
+    },
+
+    onToolListChanged(listener: () => void): void {
+      toolListChanged = listener;
     },
 
     disconnect(): void {

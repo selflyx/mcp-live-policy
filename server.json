@@ -1,22 +1,42 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.respawn-llc/tool-filter-mcp",
-  "title": "Tool Filter MCP",
-  "description": "MCP proxy server that filters tools from upstream MCP servers via regex-based deny list",
-  "version": "0.5.0",
+  "name": "io.github.selflyx/mcp-live-policy",
+  "title": "MCP Live Policy",
+  "description": "Permission proxy for MCP: a policy file that applies on the next tool call, with audit log",
+  "version": "0.1.0",
   "repository": {
-    "url": "https://github.com/respawn-llc/tool-filter-mcp",
+    "url": "https://github.com/selflyx/mcp-live-policy",
     "source": "github"
   },
-  "websiteUrl": "https://github.com/respawn-llc/tool-filter-mcp#readme",
+  "websiteUrl": "https://github.com/selflyx/mcp-live-policy#readme",
   "packages": [
     {
       "registryType": "npm",
-      "identifier": "@respawn-app/tool-filter-mcp",
-      "version": "0.5.0",
+      "identifier": "mcp-live-policy",
+      "version": "0.1.0",
       "transport": {
         "type": "stdio"
-      }
+      },
+      "packageArguments": [
+        {
+          "type": "named",
+          "name": "--upstream",
+          "description": "URL of the MCP server to guard (Streamable HTTP or SSE). For a stdio server use --upstream-stdio and put its command after --",
+          "format": "string"
+        },
+        {
+          "type": "named",
+          "name": "--policy",
+          "description": "JSON file with allow and deny regex lists, re-read on every call",
+          "format": "filepath"
+        },
+        {
+          "type": "named",
+          "name": "--audit",
+          "description": "File that gets one JSON line per decision",
+          "format": "filepath"
+        }
+      ]
     }
   ]
 }
