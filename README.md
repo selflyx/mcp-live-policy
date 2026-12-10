@@ -53,7 +53,7 @@ If the agent has a file or shell tool that reaches the policy file or the audit 
 
 ## Put it in front of your server
 
-The examples below run your clone. Once installed from npm, `npx -y mcp-live-policy` takes the same options.
+The examples below run your clone, after `npm ci` and `npm run build`.
 
 Write a policy file:
 
