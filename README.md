@@ -193,4 +193,4 @@ This installs `server-filesystem` 2.4.2 and `server-everything` 2.4.1 from npm i
 
 MIT. Original work Copyright (c) 2026 Respawn LLC, kept in [LICENSE.txt](LICENSE.txt). Changes Copyright (c) 2026 Selflyx, same licence. See [NOTICE](NOTICE).
 
-Maintained by Selflyx Labs. We build and run production AI for technical teams.
+Maintained by Selflyx Labs. We build and run production AI for technical teams. [selflyx.com](https://selflyx.com) · hello@selflyx.com
